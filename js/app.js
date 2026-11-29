@@ -86,7 +86,7 @@ function daySection(i, view) {
 
   const overflow = needs.length ? `
     <div class="ovbox"><b>Yemek fazlası:</b> <span class="muted">${needs.map(([p, info]) => `${esc(st.poolNames[p])} ${info.count} kişi; ${st.lunchWindow.start}–${st.lunchWindow.end} arasına ${info.capacity} yemek sığıyor.`).join(' ')}
-      Mola → Yemek → Mola → Mola sırası bozulmasın diye gereken en az sayıda saatte 2 kişi aynı anda yemeğe çıkar (o yarım saatte kimse molada olmaz). Tüm molalar en geç ${st.latestEnd} biter.</span></div>` : '';
+      Sıra kuralı bozulmasın diye gereken en az sayıda saatte 2 kişi aynı anda yemeğe çıkar. Tüm molalar en geç ${st.latestEnd} biter.</span></div>` : '';
 
   // O gün çalışmayanlar (OFF / Resmi tatil / İzinli)
   const offs = {};
@@ -208,8 +208,8 @@ function tableHtml(plan, di) {
       if (c.t === 'name') { out += `<td class="c-name"><b>${esc(cell.text)}</b></td>`; return; }
       if (!cell.ev) { out += `<td class="c-ev">—</td>`; return; }
       const btn = (e, key, over) => {
-        const cls = ['ev', c.t, over ? 'over' : '', bad.has(`${r.id}:${e.start}`) ? 'bad' : adj(e) ? 'adj' : ''].join(' ');
-        return `<button class="${cls}" data-pid="${r.id}" data-ev="${key}" data-day="${di}">${fmt(e.start)}<span class="to">–${fmt(e.end)}</span>${e.locked ? ' 🔒' : ''}</button>`;
+        const cls = ['ev', cell.kind || c.t, over ? 'over' : '', bad.has(`${r.id}:${e.start}`) ? 'bad' : adj(e) ? 'adj' : ''].join(' ');
+        return `<button class="${cls}" data-pid="${r.id}" data-ev="${key}" data-day="${di}">${cell.kind === 'lunch' ? '🍽 ' : ''}${fmt(e.start)}<span class="to">–${fmt(e.end)}</span>${e.locked ? ' 🔒' : ''}</button>`;
       };
       out += `<td class="c-ev">${[btn(cell.ev, cell.key, cell.over), ...(cell.extra || []).map((b) => btn(b, b.key, false))].join('<br>')}</td>`;
     });
@@ -616,7 +616,6 @@ function renderAyarlar() {
     <div class="card form"><h2>Mola kuralları</h2><div class="grid2">
       ${num('edgeMin', 'İlk/son kaç dk mola yok', st.edgeMin, 15)}
       ${num('breakCount', 'Kısa mola sayısı', st.breakCount)}
-      ${num('breaksBeforeLunch', 'Yemekten önceki mola sayısı', st.breaksBeforeLunch ?? 1)}
       ${num('breakMin', 'Kısa mola (dk)', st.breakMin, 15)}
       ${num('lunchMin', 'Yemek (dk)', st.lunchMin, 15)}
       ${time('lunchWindow.start', 'Yemek başlangıç', st.lunchWindow.start)}
@@ -697,7 +696,7 @@ function renderYardim() {
         <li>Bunlar vardiya planında görünmeye devam eder.</li></ul>`)}
       ${q('Mola planı hangi kurallarla oluşur?', `<ul>
         <li>Kişi başı ${st.breakCount} × ${st.breakMin} dk mola + ${st.lunchMin} dk yemek.</li>
-        <li>Sıra: <b>${orderText(Math.min(st.breaksBeforeLunch ?? 1, st.breakCount), st.breakCount)}</b>. Kalabalık günde sığmayan olursa altta uyarı çıkar.</li>
+        <li>Sıra: sabahçı <b>${orderText(1, st.breakCount)}</b>, akşamcı <b>${orderText(2, st.breakCount)}</b>, öğlenci hangisi uygunsa. Yemekler ${st.lunchWindow.start}–${st.lunchWindow.end} arasına yayılır; sığmazsa en az sayıda saatte 2 kişi aynı anda yer.</li>
         <li>Vardiyanın ilk ve son ${st.edgeMin} dk'sında mola yok; tüm molalar en geç <b>${st.latestEnd}</b> biter.</li>
         <li>İki mola arası en az <b>${st.minGap} dk</b>, molasız en fazla <b>${Math.floor((st.maxGap ?? 150) / 60)} sa ${(st.maxGap ?? 150) % 60 ? ((st.maxGap ?? 150) % 60) + ' dk' : ''}</b> çalışılır.</li>
         <li>Yemekler ${st.lunchWindow.start}'de başlar: önce sabahçılar, sonra öğlenciler, en son akşamcılar.</li>

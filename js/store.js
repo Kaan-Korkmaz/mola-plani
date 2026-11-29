@@ -60,6 +60,12 @@ function migrate(s) {
     s.settings.latestEnd = '18:30';
     s.settings.rulesV = 2;
   }
+  // 2026-11-29 (2): sıra vardiyaya göre, yemekler 11:00–17:00 arasına yayılır
+  if (s.settings.rulesV < 3) {
+    s.settings.orderByShift = { S: [1], O: [1, 2], A: [2] };
+    s.settings.lunchWindow = { start: '11:00', end: '17:00' };
+    s.settings.rulesV = 3;
+  }
   s.people ||= [];
   s.weeks ||= {};
   s.current ||= { week: mondayOf(new Date()), day: 0, view: 'grid' };

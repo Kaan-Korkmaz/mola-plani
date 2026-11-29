@@ -33,7 +33,7 @@ for (let d = 0; d < 7; d++) {
   for (const r of [...plan.rows].sort((a, b) => a.pool - b.pool || a.shiftStart - b.shiftStart)) {
     const evs = [...(r.lunch ? [{ ...r.lunch, n: 'Y' }] : []), ...r.breaks.map((b) => ({ ...b, n: 'M' }))].sort((a, b) => a.start - b.start);
     const seq = evs.map((e) => e.n).join('');
-    if (seq !== 'MYMM') bad++;
+    if (!(r.shift === 'S' ? ['MYMM'] : r.shift === 'A' ? ['MMYM'] : ['MYMM','MMYM']).includes(seq)) bad++;
     console.log(`  ${r.pool} ${r.label.padEnd(5)} ${r.shift}  ${seq}  ${evs.map((e) => `${e.n}${fmt(e.start)}`).join(' ')}`);
   }
   errs.forEach((i) => console.log(`  [${i.level}] ${i.text}`));

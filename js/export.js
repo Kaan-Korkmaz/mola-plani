@@ -5,16 +5,10 @@ export const GROUP_ORDER = ['B2B', 'B2C', 'Mail', 'Satış'];
 export const GROUP_COLOR = { B2B: '7C3AED', B2C: '0891B2', Mail: '15803D', 'Satış': 'BE185D' };
 const range = (e) => `${fmt(e.start)}–${fmt(e.end)}`;
 
-/** Sütun düzeni, mola sırasına göre: Operasyon | Vardiya | Kişi | 1. Mola | Yemek | 2. Mola | 3. Mola. */
+/** Sütun düzeni, saat sırasına göre: Operasyon | Vardiya | Kişi | 1. | 2. | 3. | 4. (yemek hangi sıradaysa orada, sarı). */
 export function columns(st) {
-  const k = st.breakCount;
-  const lunchAt = Math.min(st.breaksBeforeLunch ?? 1, k); // yemekten önceki mola sayısı
   const cols = [{ t: 'group', h: 'Operasyon' }, { t: 'shift', h: 'Vardiya' }, { t: 'name', h: 'Kişi' }];
-  for (let i = 0; i < k; i++) {
-    if (i === lunchAt) cols.push({ t: 'lunch', h: 'Yemek' });
-    cols.push({ t: 'break', i, h: `${i + 1}. Mola` });
-  }
-  if (lunchAt >= k) cols.push({ t: 'lunch', h: 'Yemek' });
+  for (let i = 0; i <= st.breakCount; i++) cols.push({ t: 'ev', i, h: `${i + 1}. çıkış` });
   return cols;
 }
 
@@ -31,24 +25,19 @@ export function dayTable(plan, st) {
   {
     for (const r of rs) {
       const sh = st.shifts[r.shift];
-      const all = [...r.breaks].sort((a, b) => a.start - b.start);
-      // Sütunlar sıraya göre: yemekten önceki molalar Yemek'in solunda, sonrakiler sağında kalır.
-      // Kalabalık günde yemekten önce fazladan mola varsa aynı hücrede alt alta yazılır.
-      const preT = Math.min(st.breaksBeforeLunch ?? 1, st.breakCount);
-      const pre = r.lunch ? all.filter((b) => b.start < r.lunch.start) : all.slice(0, preT);
-      const post = r.lunch ? all.filter((b) => b.start >= r.lunch.start) : all.slice(preT);
-      const slot = (i) => {
-        if (i < preT) return i === preT - 1 ? pre.slice(i) : pre.slice(i, i + 1);
-        const j = i - preT;
-        return j === st.breakCount - preT - 1 ? post.slice(j) : post.slice(j, j + 1);
-      };
+      // Kişinin molaları ve yemeği saat sırasıyla
+      const seq = [...(r.lunch ? [{ ...r.lunch, kind: 'lunch', key: 'lunch' }] : []), ...r.breaks.map((b) => ({ ...b, kind: 'break' }))]
+        .sort((a, b) => a.start - b.start);
       const cells = cols.map((c) => {
         if (c.t === 'shift') return { text: `${sh.start}–${sh.end}`, shift: r.shift };
         if (c.t === 'name') return { text: r.label };
         if (c.t === 'group') return { text: r.group, group: r.group };
-        if (c.t === 'lunch') return r.lunch ? { text: range(r.lunch), ev: r.lunch, key: 'lunch', over: r.lunch.overflow } : { text: '—', key: 'lunch' };
-        const bs = slot(c.i);
-        return bs.length ? { text: bs.map(range).join(' / '), ev: bs[0], key: bs[0].key, extra: bs.slice(1) } : { text: '—' };
+        const e = seq[c.i];
+        if (!e) return { text: '—' };
+        const ev = e.kind === 'lunch' ? r.lunch : r.breaks.find((b) => b.start === e.start && b.key === e.key) || e;
+        return e.kind === 'lunch'
+          ? { text: `Yemek ${range(e)}`, ev, key: 'lunch', kind: 'lunch', over: e.overflow }
+          : { text: `Mola ${range(e)}`, ev, key: e.key, kind: 'break' };
       });
       rows.push({ r, cells, over: !!r.lunch?.overflow, bad: badIds.has(r.id), warn: warnIds.has(r.id), groupStart: prev !== null && prev !== r.group });
       prev = r.group;
@@ -87,6 +76,7 @@ function sheetFor(plan, st, title) {
       if (r.bad) s = { ...s, ...S_BAD };
       if (t2 === 'shift' && SH_FILL[c.shift]) s = { ...S_C, font: { bold: true }, fill: { fgColor: { rgb: SH_FILL[c.shift] } } };
       if (t2 === 'group') s = { ...S_C, font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: GROUP_COLOR[c.group] || '6B7280' } } };
+      if (c.kind === 'lunch') s = { ...S_C, font: { bold: true }, fill: { fgColor: { rgb: 'FEF3C7' } } };
       if (c.over) s = S_OVER;
       set(R, ci, s);
     });
@@ -97,7 +87,7 @@ function sheetFor(plan, st, title) {
     merges.push({ s: { r: noteStart + i, c: 0 }, e: { r: noteStart + i, c: cols - 1 } });
   });
   ws['!merges'] = merges;
-  ws['!cols'] = cdef.map((c) => ({ wch: c.t === 'name' ? 22 : c.t === 'group' ? 11 : 14 }));
+  ws['!cols'] = cdef.map((c) => ({ wch: c.t === 'name' ? 22 : c.t === 'group' ? 11 : 18 }));
   return ws;
 }
 
@@ -116,7 +106,7 @@ export async function pngBlob(plan, st, title) {
   const { cols: cdef, rows: t } = dayTable(plan, st);
   const head = cdef.map((c) => c.h);
   const notes = plan.issues.map((i) => ({ bad: i.level === 'error', text: i.text }));
-  const colW = cdef.map((c) => (c.t === 'name' ? 180 : c.t === 'group' ? 100 : c.t === 'shift' ? 130 : 115));
+  const colW = cdef.map((c) => (c.t === 'name' ? 180 : c.t === 'group' ? 100 : c.t === 'shift' ? 130 : 150));
   const W = colW.reduce((a, b) => a + b, 0) + 40;
   const rowH = 34, top = 76;
   const H = top + rowH * (t.length + 1) + (notes.length ? 20 + notes.length * 22 : 0) + 30;
@@ -154,9 +144,10 @@ export async function pngBlob(plan, st, title) {
         const t2 = cdef[i].t;
         if (t2 === 'shift' && shFill[c.shift]) { g.fillStyle = shFill[c.shift]; g.fillRect(x + 1, y + 1, colW[i] - 2, rowH - 2); }
         if (t2 === 'group') { g.fillStyle = '#' + (GROUP_COLOR[c.group] || '6B7280'); g.fillRect(x + 1, y + 1, colW[i] - 2, rowH - 2); }
+        if (c.kind === 'lunch') { g.fillStyle = '#fef3c7'; g.fillRect(x + 1, y + 1, colW[i] - 2, rowH - 2); }
         if (c.over) { g.fillStyle = '#dc2626'; g.fillRect(x + 1, y + 1, colW[i] - 2, rowH - 2); }
         const color = c.over || t2 === 'group' ? '#fff' : r.bad && t2 === 'name' ? '#b91c1c' : '#111827';
-        cellText(c.text, x, y, colW[i], color, t2 === 'name' || t2 === 'shift' || t2 === 'group' || !!c.over, t2 === 'name' ? 'left' : 'center');
+        cellText(c.text, x, y, colW[i], color, t2 === 'name' || t2 === 'shift' || t2 === 'group' || !!c.over || c.kind === 'lunch', t2 === 'name' ? 'left' : 'center');
         x += colW[i];
       });
     }

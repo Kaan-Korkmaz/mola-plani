@@ -22,6 +22,14 @@ export function orderText(preT, count) {
   return [...Array(preT).fill('Mola'), 'Yemek', ...Array(Math.max(0, count - preT)).fill('Mola')].join(' → ');
 }
 
+/** Kişinin vardiyasına göre yemekten önce kaç mola olabilir (ör. sabahçı [1], akşamcı [2], öğlenci [1,2]). */
+export function allowedPre(shift, st) {
+  const k = st.breakCount;
+  const a = st.orderByShift?.[shift];
+  const list = Array.isArray(a) && a.length ? a : [st.breaksBeforeLunch ?? 1];
+  return list.map((n) => Math.max(0, Math.min(n, k)));
+}
+
 function farEnough(ev, others, gap) {
   return others.every((o) => ev.end + gap <= o.start || o.end + gap <= ev.start);
 }
@@ -102,9 +110,10 @@ function planPool(rs, st, mode, locks, issues) {
 
   // Sıra kuralı (2026-11-26): Mola → Yemek → Mola → Mola. Yemek, önünde preT mola, arkasında kalan molalar
   // kurallara (ilk/son edgeMin dk, aralar en az minGap) uyarak sığacak saatte olmalı; olmuyorsa en yakın saat + uyarı.
-  const preT = Math.min(st.breaksBeforeLunch ?? 1, st.breakCount), postT = st.breakCount - preT;
-  const lunchLo = (r) => r.winStart + preT * (B + st.minGap);
-  const lunchHi = (r) => r.winEnd - postT * (B + st.minGap) - (st._hiMargin || 0); // yemek bu saatte bitmiş olmalı
+  // Vardiyaya göre sıra: sabahçı Mola·Yemek·Mola·Mola, akşamcı Mola·Mola·Yemek·Mola, öğlenci ikisinden uygun olanı
+  const preMin = (r) => Math.min(...allowedPre(r.shift, st)), preMax = (r) => Math.max(...allowedPre(r.shift, st));
+  const lunchLo = (r) => r.winStart + preMin(r) * (B + st.minGap);
+  const lunchHi = (r) => r.winEnd - (st.breakCount - preMax(r)) * (B + st.minGap) - (st._hiMargin || 0); // yemek bu saatte bitmiş olmalı
   for (const r of rs) {
     const lk = locks[r.id]?.lunch;
     if (lk != null) r.lunch = { start: lk, end: lk + L, locked: true };
@@ -199,6 +208,10 @@ function planPool(rs, st, mode, locks, issues) {
     }
     // Sıra kuralı: yemekten önce toplam preT mola (kilitliler dahil), kalanı yemekten sonra
     const isPre = (sg) => !!r.lunch && sg.z <= r.lunch.start;
+    const allow = allowedPre(r.shift, st);
+    // esnek sırada (öğlenci): yemekten önceki süre uzunsa 2, kısaysa 1 mola hedeflenir
+    const preT = allow.length === 1 || !r.lunch ? allow[0]
+      : (r.lunch.start - r.winStart > r.winEnd - r.lunch.end ? Math.max(...allow) : Math.min(...allow));
     let preLeft = preT - r.breaks.filter((b) => r.lunch && b.start < r.lunch.start).length - segs.filter(isPre).reduce((a, sg) => a + sg.m, 0);
     const bySpace = (x, y) => y.len / (y.m + 1) - x.len / (x.m + 1);
     while (free > 0) {
@@ -225,8 +238,8 @@ function planPool(rs, st, mode, locks, issues) {
     const want = preSum(pref);
     let strictC = [], otherC = [];
     for (const al of allocs) {
-      const ord = preSum(al) === want;
-      const pen = al.reduce((s, m, i) => s + Math.abs(m - pref[i]), 0) * 45 + (ord ? 0 : 1000);
+      const ord = allow.includes(preSum(al));
+      const pen = al.reduce((s, m, i) => s + Math.abs(m - pref[i]), 0) * 45 + (ord ? 0 : 1000) + (preSum(al) === want ? 0 : 20);
       const sg = segs.map((s, i) => ({ ...s, m: al[i] }));
       for (const c of combosFor(r, sg, st, G, MAXG, B)) (ord ? strictC : otherC).push({ xs: c.xs, cost: c.cost + pen });
     }
@@ -443,10 +456,10 @@ export function validateDay(plan, st) {
         out.push({ level: 'error', personId: r.id, text: `${r.label}: ${e.name} ${fmt(e.start)}–${fmt(e.end)} izin verilen saatlerin dışında (ilk/son ${st.edgeMin} dk yok, en geç ${st.latestEnd || '—'} bitmeli)` });
     }
     if (r.lunch && r.breaks.length === st.breakCount) {
-      const preT = Math.min(st.breaksBeforeLunch ?? 1, st.breakCount);
+      const allow = allowedPre(r.shift, st);
       const pre = r.breaks.filter((b) => b.start < r.lunch.start).length;
-      if (pre !== preT)
-        out.push({ level: 'warn', personId: r.id, text: `${r.label}: sıra ${orderText(preT, st.breakCount)} değil — yemekten önce ${pre} mola var (kurallara uyan başka yer kalmadı)` });
+      if (!allow.includes(pre))
+        out.push({ level: 'warn', personId: r.id, text: `${r.label}: sıra ${allow.map((n) => orderText(n, st.breakCount)).join(' ya da ')} değil — yemekten önce ${pre} mola var (kurallara uyan başka yer kalmadı)` });
     }
     const MAXG = st.maxGap ?? 150;
     const dur = (m) => (m % 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m / 60} saat`);

@@ -9,9 +9,11 @@ export const DEFAULT_SETTINGS = {
   edgeMin: 60,            // vardiyanın ilk ve son X dakikasında mola yok
   breakCount: 3,          // kişi başı kısa mola sayısı
   breaksBeforeLunch: 1,   // sıra: yemekten önce 1 mola, sonra kalanlar → Mola · Yemek · Mola · Mola
+  // vardiyaya göre sıra (yemekten önceki mola sayısı): sabahçı M·Y·M·M, akşamcı M·M·Y·M, öğlenci hangisi uygunsa
+  orderByShift: { S: [1], O: [1, 2], A: [2] },
   breakMin: 15,           // kısa mola süresi
   lunchMin: 30,           // yemek süresi
-  lunchWindow: { start: '11:00', end: '16:00' }, // yemekler 11:00'de başlar, mümkünse 16:00'da biter (sığmazsa sarkar)
+  lunchWindow: { start: '11:00', end: '17:00' }, // yemekler 11:00–17:00 arasına yayılır
   latestEnd: '18:30',     // yemek dahil TÜM molalar en geç bu saatte bitmiş olur
   capacity: { break: 1, lunch: 1 }, // havuz başına aynı anda
   maxGap: 150,            // en uzun molasız çalışma: 2,5 saat (vardiya başı/sonu dahil) — kesin kural
