@@ -31,6 +31,7 @@ function planFor(i) {
     shifts: Object.fromEntries(Object.entries(w.shifts).map(([id, arr]) => [id, arr[i]])),
     settings: state.settings,
     locks: day.locks,
+    dayIndex: i,
   });
 }
 
@@ -85,7 +86,7 @@ function daySection(i, view) {
 
   const overflow = needs.length ? `
     <div class="ovbox"><b>Yemek fazlası:</b> <span class="muted">${needs.map(([p, info]) => `${esc(st.poolNames[p])} ${info.count} kişi; ${st.lunchWindow.start}–${st.lunchWindow.end} arasına ${info.capacity} yemek sığıyor.`).join(' ')}
-      Yemekler tek tek devam eder, ${st.lunchWindow.end} sonrasına sarkanlar <b style="color:var(--bad)">kırmızı</b>. Tüm molalar en geç ${st.latestEnd} biter.</span></div>` : '';
+      Mola → Yemek → Mola → Mola sırası bozulmasın diye gereken en az sayıda saatte 2 kişi aynı anda yemeğe çıkar (o yarım saatte kimse molada olmaz). Tüm molalar en geç ${st.latestEnd} biter.</span></div>` : '';
 
   // O gün çalışmayanlar (OFF / Resmi tatil / İzinli)
   const offs = {};

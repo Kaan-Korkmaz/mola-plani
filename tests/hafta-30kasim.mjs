@@ -27,8 +27,8 @@ const shifts = (d) => Object.fromEntries(PEOPLE.map(([id, , , w]) => [id, W(w)[d
 
 let bad = 0;
 for (let d = 0; d < 7; d++) {
-  const plan = generateDay({ people, shifts: shifts(d), settings: S });
-  const errs = plan.issues.filter((i) => i.level !== 'info');
+  const plan = generateDay({ people, shifts: shifts(d), settings: S, dayIndex: d });
+  const errs = plan.issues;
   console.log(`\n=== Gün ${d} — ${plan.rows.length} kişi`);
   for (const r of [...plan.rows].sort((a, b) => a.pool - b.pool || a.shiftStart - b.shiftStart)) {
     const evs = [...(r.lunch ? [{ ...r.lunch, n: 'Y' }] : []), ...r.breaks.map((b) => ({ ...b, n: 'M' }))].sort((a, b) => a.start - b.start);

@@ -30,33 +30,49 @@ function farEnough(ev, others, gap) {
  * Bir günün planını üretir.
  * @returns {{rows:Array, issues:Array, pools:Object, overflowMode:string}}
  */
-export function generateDay({ people, shifts, settings, overflowMode, locks = {} }) {
+export function generateDay({ people, shifts, settings, overflowMode, locks = {}, dayIndex = null }) {
   const st = settings;
-  const mode = 'sarksin'; // aynı anda en fazla 1 yemek — 'Sarkmasın' (çift yemek) kaldırıldı
-  const rows = [];
+  const mode = 'sarksin';
+  const base = [];
   people.forEach((p, order) => {
     if (!p.included) return;
     const sh = shifts[p.id];
     const def = sh ? st.shifts[sh] : null; // OFF / Resmi tatil / İzinli → plana girmez
     if (!def) return;
     const start = toMin(def.start), end = toMin(def.end);
-    rows.push({
+    base.push({
       id: p.id, label: p.label, group: p.group,
-      pool: st.groupPool[p.group] ?? 1,
+      // Hafta sonu (Cmt/Paz) Mail (Dijital) B2C ile aynı havuzda planlanır
+      pool: (dayIndex >= 5 && st.weekendPool?.[p.group]) ? st.groupPool[st.weekendPool[p.group]] ?? 1 : st.groupPool[p.group] ?? 1,
       shift: sh, order,
       shiftStart: start, shiftEnd: end,
       winStart: start + st.edgeMin, winEnd: Math.min(end - st.edgeMin, st.latestEnd ? toMin(st.latestEnd) : Infinity),
-      lunch: null, breaks: [],
     });
   });
 
-  const issues = [];
-  const pools = {};
-  const poolIds = [...new Set(rows.map((r) => r.pool))].sort((a, b) => a - b);
+  // Her havuz ayrı planlanır. Kalabalıkta çift yemek saati / yemeği biraz erkene çekme seçenekleri denenir;
+  // önce sıra kuralı (Mola → Yemek → Mola → Mola), sonra diğer uyarılar en aza indirilir.
+  const score = (iss) => iss.reduce((n, i) => n + (i.level === 'error' ? 1000 : i.level === 'warn' ? (/sıra/.test(i.text) ? 100 : 1) : 0), 0);
+  const runPool = (pool, variant, margin) => {
+    const rs = base.filter((r) => r.pool === pool).map((r) => ({ ...r, lunch: null, breaks: [] }));
+    const issues = [];
+    const info = planPool(rs, { ...st, _dblVariant: variant, _hiMargin: margin }, mode, locks, issues);
+    const all = [...issues, ...validateDay({ rows: rs, pools: { [pool]: info } }, st)];
+    return { rs, info, issues, score: score(all) };
+  };
+  const rows = [], issues = [], pools = {};
+  const poolIds = [...new Set(base.map((r) => r.pool))].sort((a, b) => a - b);
   for (const pool of poolIds) {
-    const rs = rows.filter((r) => r.pool === pool);
-    pools[pool] = planPool(rs, st, mode, locks, issues);
+    let best = runPool(pool, 0, 0);
+    if (best.rs.some((r) => r.lunch?.double) || best.score >= 100)
+      for (const m of [0, 15, 30]) for (let v = 0; v < 6 && best.score >= 100; v++) {
+        if (!m && !v) continue;
+        const res = runPool(pool, v, m);
+        if (res.score < best.score) best = res;
+      }
+    rows.push(...best.rs); issues.push(...best.issues); pools[pool] = best.info;
   }
+  rows.sort((a, b) => a.order - b.order);
   const plan = { rows, issues, pools, overflowMode: mode };
   plan.issues.push(...validateDay(plan, st));
   return plan;
@@ -88,7 +104,7 @@ function planPool(rs, st, mode, locks, issues) {
   // kurallara (ilk/son edgeMin dk, aralar en az minGap) uyarak sığacak saatte olmalı; olmuyorsa en yakın saat + uyarı.
   const preT = Math.min(st.breaksBeforeLunch ?? 1, st.breakCount), postT = st.breakCount - preT;
   const lunchLo = (r) => r.winStart + preT * (B + st.minGap);
-  const lunchHi = (r) => r.winEnd - postT * (B + st.minGap); // yemek bu saatte bitmiş olmalı
+  const lunchHi = (r) => r.winEnd - postT * (B + st.minGap) - (st._hiMargin || 0); // yemek bu saatte bitmiş olmalı
   for (const r of rs) {
     const lk = locks[r.id]?.lunch;
     if (lk != null) r.lunch = { start: lk, end: lk + L, locked: true };
@@ -122,16 +138,33 @@ function planPool(rs, st, mode, locks, issues) {
     }
     return false;
   };
+  // Sıra kuralı tutmuyorsa (kalabalık gün): kurala uyan aralıkta tek kişilik bir yemeğe ikinci kişi eklenir
+  // (en az sayıda çift yemek; en geç uygun saat seçilir ki yemekten önceki molaya yer kalsın).
+  const tryDouble = (r, lo, hi) => {
+    if (st.doubleLunch === false) return false;
+    const cands = [];
+    for (let s = Math.floor((hi - L - lw0) / L) * L + lw0; s >= lo && s >= lw0; s -= L) {
+      let ok = true;
+      for (let t = s; t < s + L; t += Q) if (lunchOcc(t, t + Q) >= capL + 1) { ok = false; break; }
+      if (ok) cands.push(s);
+    }
+    if (!cands.length) return false;
+    // variant 0: en geç uygun saat; diğerleri sırayla daha erken saatleri dener
+    const s = cands[Math.min(st._dblVariant || 0, cands.length - 1)];
+    r.lunch = { start: s, end: s + L, locked: false, double: true };
+    return true;
+  };
   for (const r of ordered) {
     if (r.lunch) continue;
     const limit = strict ? Math.min(lw1, r.winEnd) : r.winEnd;
-    if (!tryLunch(r, lunchLo(r), Math.min(limit, lunchHi(r))) && !tryLunch(r, r.winStart, limit))
+    const lo = lunchLo(r), hi = Math.min(limit, lunchHi(r));
+    if (!tryLunch(r, lo, hi) && !tryDouble(r, lo, hi) && !tryLunch(r, r.winStart, limit))
       issues.push({ level: 'error', personId: r.id, text: `${r.label}: yemek molası yerleştirilemedi` });
   }
   for (const r of rs) if (r.lunch) r.lunch.overflow = r.lunch.end > lw1;
 
   // Mola yasak çeyrekler: yemek doluluğu normal kapasiteyi aşıyorsa
-  const blocked = (t) => lunchOcc(t, t + Q) > capL;
+  const blocked = (t) => lunchOcc(t, t + Q) > (st.doubleLunch === false ? capL : capL + 1);
 
   // --- Kısa molalar ---
   // Kurallar: kişinin olayları (yemek dahil) arası en az G dk, en fazla MAXG dk molasız çalışma
@@ -438,7 +471,8 @@ export function validateDay(plan, st) {
   const poolIds = [...new Set(plan.rows.map((r) => r.pool))];
   for (const pool of poolIds) {
     const rs = plan.rows.filter((r) => r.pool === pool);
-    const lunchMax = capL; // aynı anda en fazla 1 yemek — kesin
+    // aynı anda en fazla 1 yemek; kalabalık günde sıra kuralı için 2 (o sırada mola yok)
+    const lunchMax = st.doubleLunch === false ? capL : capL + 1;
     const crowded = !!plan.pools[pool]?.crowded;
     const name = st.poolNames[pool] || `Havuz ${pool}`;
     // Çakışmaları kişi kişi yaz: "A (mola 10:30) ↔ B (mola 10:30) çakışıyor"
@@ -459,11 +493,14 @@ export function validateDay(plan, st) {
         out.push({ level: 'warn', personIds: inB.map(([x]) => x.id), personId: inB[0][0].id,
           text: `${name}: programda yer olmadığı için ${inB.map(([x, b]) => `${x.label} (mola ${fmt(b.start)})`).join(' ve ')} aynı anda molada — o saatte yemekte kimse yok` });
       } else if (inB.length > capB) pairs(inB, 'mola');
-      if (inL.length > capL && inB.length)
+      if (inL.length > lunchMax && inB.length)
         for (const [r, b] of inB)
           out.push({ level: 'error', conflict: true, personIds: [r.id, ...inL.map(([x]) => x.id)], personId: r.id,
             text: `${r.label} (mola ${fmt(b.start)}) — o sırada 2 kişi yemekte: ${inL.map(([x]) => x.label).join(', ')}` });
     }
+    const dbl = rs.filter((r) => r.lunch?.double);
+    if (dbl.length)
+      out.push({ level: 'info', text: `${name}: kalabalık gün — sıra kuralı için ${dbl.length} saatte 2 kişi aynı anda yemekte (${dbl.map((r) => `${r.label} ${fmt(r.lunch.start)}`).join(', ')})` });
     const over = rs.filter((r) => r.lunch && r.lunch.end > lw1);
     if (over.length)
       out.push({ level: 'warn', text: `${name}: ${over.length} yemek ${st.lunchWindow.end} sonrasına sarktı (${over.map((r) => r.label).join(', ')})` });

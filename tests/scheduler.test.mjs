@@ -9,14 +9,13 @@ const gen = (d, locks = {}, people = SAMPLE_PEOPLE, shifts = dayShifts(d)) =>
 const pool1 = (plan) => plan.rows.filter((r) => r.pool === 1);
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 
-test('yemek: 12 kişide ardışık, aynı anda asla 2 yemek, taşanlar akşamcı', () => {
+test('yemek: 12 kişide herkes Mola → Yemek → Mola → Mola, gerektiğinde en az sayıda 2 kişilik yemek', () => {
   const rows = pool1(gen(0));
   assert.equal(rows.length, 12);
-  const lunches = rows.map((r) => r.lunch).sort((a, b) => a.start - b.start);
-  lunches.forEach((l, i) => assert.equal(l.start, toMin('11:00') + 30 * i));
-  const over = rows.filter((r) => r.lunch.overflow);
-  assert.equal(over.length, 2);
-  over.forEach((r) => assert.equal(r.shift, 'A'));
+  for (const r of rows) assert.equal(r.breaks.filter((b) => b.start < r.lunch.start).length, 1, r.label);
+  for (let t = toMin('11:00'); t < toMin('18:00'); t += 15)
+    assert.ok(rows.filter((r) => overlaps(r.lunch, { start: t, end: t + 15 })).length <= 2);
+  assert.ok(rows.filter((r) => r.lunch.double).length <= 3);
 });
 
 test('kurallar: 16-22 Kasım haftasının her günü', () => {
@@ -41,7 +40,7 @@ test('kurallar: 16-22 Kasım haftasının her günü', () => {
         const q = { start: t, end: t + 15 };
         const nl = rows.filter((r) => overlaps(r.lunch, q)).length;
         const nb = rows.filter((r) => r.breaks.some((b) => overlaps(b, q))).length;
-        assert.ok(nl <= 1, `gün ${d} havuz ${pool} ${t}: aynı anda ${nl} yemek`);
+        assert.ok(nl <= 2, `gün ${d} havuz ${pool} ${t}: aynı anda ${nl} yemek`);
         assert.ok(nb <= 1 || (nb === 2 && nl === 0 && plan.pools[pool].crowded), `gün ${d} havuz ${pool} ${t}: ${nb} mola, ${nl} yemek`);
       }
     }
@@ -80,7 +79,7 @@ test('az kişi: yemekler vardiyaya göre yayılır (Mail: sabahçı 11:00, akşa
 });
 
 test('elle iki kişi aynı yemeğe konursa çakışma notu yazılır', () => {
-  const plan = gen(0, { p3: { lunch: 720 }, p4: { lunch: 720 } });
+  const plan = gen(0, { p3: { lunch: 720 }, p4: { lunch: 720 }, p5: { lunch: 720 } });
   assert.ok(plan.issues.some((i) => i.level === 'error' && /yemek 12:00\) ↔ .*yemek 12:00\) çakışıyor/.test(i.text)));
 });
 

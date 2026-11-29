@@ -20,6 +20,8 @@ export const DEFAULT_SETTINGS = {
   groups: ['B2B', 'B2C', 'Mail', 'Satış'],
   groupPool: { B2B: 1, B2C: 1, 'Satış': 1, Mail: 2 },
   poolNames: { 1: 'B2B + B2C', 2: 'Mail' },
+  weekendPool: { Mail: 'B2C' }, // hafta sonu Mail (Dijital) B2C sayılır
+  doubleLunch: true,            // kalabalık günde sıra bozulmasın diye en az sayıda 2 kişilik yemek
   // Excel'den yapıştırırken birim adı farklı yazılmışsa hangi birime sayılacağı
   groupAliases: { Digital: 'Mail', Dijital: 'Mail', 'E-posta': 'Mail', Sales: 'Satış' },
 };
