@@ -31,14 +31,24 @@ export function dayTable(plan, st) {
   {
     for (const r of rs) {
       const sh = st.shifts[r.shift];
-      const br = [...r.breaks].sort((a, b) => a.start - b.start);
+      const all = [...r.breaks].sort((a, b) => a.start - b.start);
+      // Sütunlar sıraya göre: yemekten önceki molalar Yemek'in solunda, sonrakiler sağında kalır.
+      // Kalabalık günde yemekten önce fazladan mola varsa aynı hücrede alt alta yazılır.
+      const preT = Math.min(st.breaksBeforeLunch ?? 1, st.breakCount);
+      const pre = r.lunch ? all.filter((b) => b.start < r.lunch.start) : all.slice(0, preT);
+      const post = r.lunch ? all.filter((b) => b.start >= r.lunch.start) : all.slice(preT);
+      const slot = (i) => {
+        if (i < preT) return i === preT - 1 ? pre.slice(i) : pre.slice(i, i + 1);
+        const j = i - preT;
+        return j === st.breakCount - preT - 1 ? post.slice(j) : post.slice(j, j + 1);
+      };
       const cells = cols.map((c) => {
         if (c.t === 'shift') return { text: `${sh.start}–${sh.end}`, shift: r.shift };
         if (c.t === 'name') return { text: r.label };
         if (c.t === 'group') return { text: r.group, group: r.group };
         if (c.t === 'lunch') return r.lunch ? { text: range(r.lunch), ev: r.lunch, key: 'lunch', over: r.lunch.overflow } : { text: '—', key: 'lunch' };
-        const b = br[c.i];
-        return b ? { text: range(b), ev: b, key: b.key } : { text: '—' };
+        const bs = slot(c.i);
+        return bs.length ? { text: bs.map(range).join(' / '), ev: bs[0], key: bs[0].key, extra: bs.slice(1) } : { text: '—' };
       });
       rows.push({ r, cells, over: !!r.lunch?.overflow, bad: badIds.has(r.id), warn: warnIds.has(r.id), groupStart: prev !== null && prev !== r.group });
       prev = r.group;

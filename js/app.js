@@ -206,9 +206,11 @@ function tableHtml(plan, di) {
       if (c.t === 'shift') { out += `<td class="sh-${cell.shift} c-shift">${cell.text}</td>`; return; }
       if (c.t === 'name') { out += `<td class="c-name"><b>${esc(cell.text)}</b></td>`; return; }
       if (!cell.ev) { out += `<td class="c-ev">—</td>`; return; }
-      const e = cell.ev;
-      const cls = ['ev', c.t, cell.over ? 'over' : '', bad.has(`${r.id}:${e.start}`) ? 'bad' : adj(e) ? 'adj' : ''].join(' ');
-      out += `<td class="c-ev"><button class="${cls}" data-pid="${r.id}" data-ev="${cell.key}" data-day="${di}">${fmt(e.start)}<span class="to">–${fmt(e.end)}</span>${e.locked ? ' 🔒' : ''}</button></td>`;
+      const btn = (e, key, over) => {
+        const cls = ['ev', c.t, over ? 'over' : '', bad.has(`${r.id}:${e.start}`) ? 'bad' : adj(e) ? 'adj' : ''].join(' ');
+        return `<button class="${cls}" data-pid="${r.id}" data-ev="${key}" data-day="${di}">${fmt(e.start)}<span class="to">–${fmt(e.end)}</span>${e.locked ? ' 🔒' : ''}</button>`;
+      };
+      out += `<td class="c-ev">${[btn(cell.ev, cell.key, cell.over), ...(cell.extra || []).map((b) => btn(b, b.key, false))].join('<br>')}</td>`;
     });
     out += '</tr>';
   }
