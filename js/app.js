@@ -574,6 +574,11 @@ function pasteExcel() {
 
 function applyPaste(res, resignDelete) {
   let added = 0, updated = 0, removed = 0;
+  // Yeni vardiya planı gelince o haftaların elle yapılmış değişiklikleri (kilitler) sıfırlanır
+  for (const date of res.dates) {
+    const wk = ensureWeek(state, mondayKey(date));
+    wk.days[weekdayOf(date)].locks = {};
+  }
   for (const r of res.rows) {
     let p = r.personId ? state.people.find((x) => x.id === r.personId) : null;
     if (r.resigned) {
@@ -599,7 +604,7 @@ function applyPaste(res, resignDelete) {
   state.current.week = mondayKey(res.dates[0]);
   ensureWeek(state, state.current.week);
   persist(); closeModal(); render();
-  toast([`${updated + added} kişinin vardiyası işlendi`, added && `${added} yeni kişi`, removed && `${removed} istifa silinenlere taşındı`].filter(Boolean).join(' · '));
+  toast([`${updated + added} kişinin vardiyası işlendi`, added && `${added} yeni kişi`, removed && `${removed} istifa silinenlere taşındı`, 'elle değişiklikler sıfırlandı'].filter(Boolean).join(' · '));
 }
 
 // ---------- AYARLAR ----------
