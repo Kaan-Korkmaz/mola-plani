@@ -16,7 +16,6 @@ export const DEFAULT_SETTINGS = {
   capacity: { break: 1, lunch: 1 }, // havuz başına aynı anda
   maxGap: 150,            // en uzun molasız çalışma: 2,5 saat (vardiya başı/sonu dahil) — kesin kural
   softGap: 90,            // tercihen molalar arası ~1,5 saat (yumuşak; sıkışınca en az minGap'e kadar esner)
-  rulesV: 2,             // kural sürümü (eski kayıtları güncellemek için)
   minGap: 60,            // kişinin kendi molaları (yemek dahil) arası EN AZ boşluk — kesin kural
   groups: ['B2B', 'B2C', 'Mail', 'Satış'],
   groupPool: { B2B: 1, B2C: 1, 'Satış': 1, Mail: 2 },
