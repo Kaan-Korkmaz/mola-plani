@@ -53,6 +53,13 @@ function migrate(s) {
     poolNames: { ...d.poolNames, ...(s.settings?.poolNames || {}) } };
   s.settings.groups = s.settings.groups.filter((g) => g !== 'Eğitim');
   delete s.settings.noBreakGroups;
+  // 2026-11-29 kuralları: Mola → Yemek → Mola → Mola, molasız en fazla 2,5 saat (eski kayıtları da günceller)
+  if ((s.settings.rulesV || 0) < 2) {
+    s.settings.breaksBeforeLunch = 1;
+    s.settings.maxGap = 150;
+    s.settings.latestEnd = '18:30';
+    s.settings.rulesV = 2;
+  }
   s.people ||= [];
   s.weeks ||= {};
   s.current ||= { week: mondayOf(new Date()), day: 0, view: 'grid' };

@@ -621,7 +621,7 @@ function renderAyarlar() {
       ${num('capacity.break', 'Aynı anda molada (havuz başı)', st.capacity.break)}
       ${num('capacity.lunch', 'Aynı anda yemekte (havuz başı)', st.capacity.lunch)}
       ${num('minGap', 'Kişinin molaları arası en az (dk)', st.minGap, 15)}
-      ${num('maxGap', 'En uzun molasız çalışma (dk)', st.maxGap ?? 165, 15)}
+      ${num('maxGap', 'En uzun molasız çalışma (dk)', st.maxGap ?? 150, 15)}
 ${time('latestEnd', 'Tüm molalar en geç bitiş', st.latestEnd || '18:30')}
     </div></div>
     <div class="card form"><h2>Havuzlar</h2>
@@ -696,7 +696,7 @@ function renderYardim() {
         <li>Kişi başı ${st.breakCount} × ${st.breakMin} dk mola + ${st.lunchMin} dk yemek.</li>
         <li>Sıra: <b>${orderText(Math.min(st.breaksBeforeLunch ?? 1, st.breakCount), st.breakCount)}</b>. Kalabalık günde sığmayan olursa altta uyarı çıkar.</li>
         <li>Vardiyanın ilk ve son ${st.edgeMin} dk'sında mola yok; tüm molalar en geç <b>${st.latestEnd}</b> biter.</li>
-        <li>İki mola arası en az <b>${st.minGap} dk</b>, molasız en fazla <b>${Math.floor((st.maxGap ?? 165) / 60)} sa ${(st.maxGap ?? 165) % 60 ? ((st.maxGap ?? 165) % 60) + ' dk' : ''}</b> çalışılır.</li>
+        <li>İki mola arası en az <b>${st.minGap} dk</b>, molasız en fazla <b>${Math.floor((st.maxGap ?? 150) / 60)} sa ${(st.maxGap ?? 150) % 60 ? ((st.maxGap ?? 150) % 60) + ' dk' : ''}</b> çalışılır.</li>
         <li>Yemekler ${st.lunchWindow.start}'de başlar: önce sabahçılar, sonra öğlenciler, en son akşamcılar.</li>
         <li>Aynı birim havuzunda aynı anda <b>en fazla 1 kişi yemekte, 1 kişi molada</b> (B2B+B2C+Satış bir havuz, Mail ayrı havuz).</li>
         <li>Kalabalık günde yer kalmazsa, yemekte kimse yokken 2 kişi molaya çıkabilir — altta nedeniyle yazar.</li></ul>`)}

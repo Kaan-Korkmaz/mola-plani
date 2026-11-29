@@ -5,10 +5,10 @@ export const GROUP_ORDER = ['B2B', 'B2C', 'Mail', 'Satış'];
 export const GROUP_COLOR = { B2B: '7C3AED', B2C: '0891B2', Mail: '15803D', 'Satış': 'BE185D' };
 const range = (e) => `${fmt(e.start)}–${fmt(e.end)}`;
 
-/** Sütun düzeni: Operasyon | Vardiya | Kişi | 1. Mola | 2. Mola | Yemek | 3. Mola (yemek son molanın önünde). */
+/** Sütun düzeni, mola sırasına göre: Operasyon | Vardiya | Kişi | 1. Mola | Yemek | 2. Mola | 3. Mola. */
 export function columns(st) {
   const k = st.breakCount;
-  const lunchAt = k >= 2 ? k - 1 : k; // kaçıncı moladan önce yemek
+  const lunchAt = Math.min(st.breaksBeforeLunch ?? 1, k); // yemekten önceki mola sayısı
   const cols = [{ t: 'group', h: 'Operasyon' }, { t: 'shift', h: 'Vardiya' }, { t: 'name', h: 'Kişi' }];
   for (let i = 0; i < k; i++) {
     if (i === lunchAt) cols.push({ t: 'lunch', h: 'Yemek' });

@@ -113,20 +113,20 @@ function planPool(rs, st, mode, locks, issues) {
       if (s != null) r.lunch = { start: s, end: s + L, locked: false };
     });
   }
+  // Kalabalık gün: vardiya sırasıyla arka arkaya (sabahçı → öğlenci → akşamcı); sığmayan akşamcılar sarkar.
+  const tryLunch = (r, lo, hi) => {
+    for (let s = lw0; s + L <= hi; s += L) {
+      if (s < lo || !slotFree(s)) continue;
+      r.lunch = { start: s, end: s + L, locked: false };
+      return true;
+    }
+    return false;
+  };
   for (const r of ordered) {
     if (r.lunch) continue;
     const limit = strict ? Math.min(lw1, r.winEnd) : r.winEnd;
-    // önce sıra kuralına uyan saatler, olmazsa izinli herhangi bir saat
-    for (const [lo, hi] of [[lunchLo(r), Math.min(limit, lunchHi(r))], [r.winStart, limit]]) {
-      for (let s = lw0; s + L <= hi; s += L) {
-        if (s < lo) continue;
-        let ok = true;
-        for (let t = s; t < s + L; t += Q) if (lunchOcc(t, t + Q) >= lunchCap(s)) { ok = false; break; }
-        if (ok) { r.lunch = { start: s, end: s + L, locked: false }; break; }
-      }
-      if (r.lunch) break;
-    }
-    if (!r.lunch) issues.push({ level: 'error', personId: r.id, text: `${r.label}: yemek molası yerleştirilemedi` });
+    if (!tryLunch(r, lunchLo(r), Math.min(limit, lunchHi(r))) && !tryLunch(r, r.winStart, limit))
+      issues.push({ level: 'error', personId: r.id, text: `${r.label}: yemek molası yerleştirilemedi` });
   }
   for (const r of rs) if (r.lunch) r.lunch.overflow = r.lunch.end > lw1;
 
@@ -156,7 +156,7 @@ function planPool(rs, st, mode, locks, issues) {
       const gA = A.shift ? st.edgeMin : G, gZ = Z.shift ? st.edgeMin : G;
       const need = Math.max(0, Math.ceil((len - MAXG) / (MAXG + B)));
       const cap = len >= gA + B + gZ ? Math.floor((len - gA - gZ + G) / (B + G)) : 0;
-      segs.push({ a, z, gA, gZ, len, need, cap, m: 0, preLunch: Z === r.lunch });
+      segs.push({ a, z, gA, gZ, len, need, cap, m: 0, preLunch: Z === r.lunch, aShift: !!A.shift, zShift: !!Z.shift });
     }
     let free = freeKeys.length;
     for (const s of segs) { s.m = Math.min(s.need, s.cap); free -= s.m; }
@@ -367,11 +367,14 @@ function combosFor(r, segs, st, G, MAXG, B) {
     const lo = Math.max(s.a + s.gA, r.winStart), hi = Math.min(s.z - s.gZ - B, r.winEnd - B);
     const targets = Array.from({ length: s.m }, (_, i) => roundQ(lo + ((hi - lo) * (i + 1)) / (s.m + 1)));
     const out = [];
+    // Yumuşak kural: kişinin molaları (yemek dahil) arası tercihen ~SOFT dk; sıkışınca esner (en az G).
+    const SOFT = st.softGap ?? 90;
+    const soft = (gap) => Math.max(0, SOFT - gap) * 2;
     const rec = (i, prevEnd, xs, cost) => {
       if (out.length > 4000) return;
       if (i === s.m) {
         const tail = s.z - prevEnd;
-        if (tail >= s.gZ && tail <= MAXG) out.push({ xs: [...xs], cost });
+        if (tail >= s.gZ && tail <= MAXG) out.push({ xs: [...xs], cost: cost + (s.zShift || !xs.length ? 0 : soft(tail)) });
         return;
       }
       const minGap = i === 0 ? s.gA : G;
@@ -379,7 +382,8 @@ function combosFor(r, segs, st, G, MAXG, B) {
         // kalan molalar için yer kalmalı
         const left = s.m - i - 1;
         if (x + B + left * (G + B) + s.gZ > s.z) break;
-        xs.push(x); rec(i + 1, x + B, xs, cost + Math.abs(x - targets[i])); xs.pop();
+        const sp = i === 0 && s.aShift ? 0 : soft(x - prevEnd);
+        xs.push(x); rec(i + 1, x + B, xs, cost + Math.abs(x - targets[i]) + sp); xs.pop();
       }
     };
     rec(0, s.a, [], 0);

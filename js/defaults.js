@@ -14,8 +14,10 @@ export const DEFAULT_SETTINGS = {
   lunchWindow: { start: '11:00', end: '16:00' }, // yemekler 11:00'de başlar, mümkünse 16:00'da biter (sığmazsa sarkar)
   latestEnd: '18:30',     // yemek dahil TÜM molalar en geç bu saatte bitmiş olur
   capacity: { break: 1, lunch: 1 }, // havuz başına aynı anda
-  maxGap: 165,           // en uzun molasız çalışma (vardiya başı/sonu dahil) — kesin kural
-  minGap: 60,             // kişinin kendi molaları (yemek dahil) arası EN AZ boşluk — kesin kural
+  maxGap: 150,            // en uzun molasız çalışma: 2,5 saat (vardiya başı/sonu dahil) — kesin kural
+  softGap: 90,            // tercihen molalar arası ~1,5 saat (yumuşak; sıkışınca en az minGap'e kadar esner)
+  rulesV: 2,             // kural sürümü (eski kayıtları güncellemek için)
+  minGap: 60,            // kişinin kendi molaları (yemek dahil) arası EN AZ boşluk — kesin kural
   groups: ['B2B', 'B2C', 'Mail', 'Satış'],
   groupPool: { B2B: 1, B2C: 1, 'Satış': 1, Mail: 2 },
   poolNames: { 1: 'B2B + B2C', 2: 'Mail' },
